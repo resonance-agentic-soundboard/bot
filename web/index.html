@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Resonance // Discord Bot Gateway (:8443)</title>
+  <link rel="stylesheet" href="css/styles.css?v=3">
+  <script src="js/resonance-bridge.js"></script>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>Discord Bot Gateway</h1>
+        <span class="brand-tag">Voice I/O &amp; Webhook Hub</span>
+      </div>
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+        <button id="btnBotWake" class="btn btn-sky" style="padding: 5px 14px; font-weight: 700; font-size: 12px;" title="Toggle Agent Awake / Sleep">Wake</button>
+        <button id="btnBotMute" class="btn" style="padding: 5px 12px; font-weight: 700; font-size: 12px;" title="Toggle Voice Transcription (Mute / Listen)">Mute</button>
+        <span id="gatewayStatusBadge" class="badge">Checking Gateway...</span>
+        <button id="exportBotConfigBtn" class="btn" style="padding: 4px 10px; font-size: 11px;" title="Export Bot Gateway settings JSON (webhooks redacted by default)">Export Config</button>
+        <button id="importBotConfigBtn" class="btn" style="padding: 4px 10px; font-size: 11px;" title="Import Bot Gateway settings JSON">Import Config</button>
+        <input id="importBotConfigFileInput" type="file" accept=".json,application/json" style="display: none;">
+        <button id="refreshBtn" class="btn" style="padding: 4px 10px; font-size: 11px;">Refresh</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- Card 1: Discord Bot Identity & Voice Channel -->
+    <div class="card">
+      <div class="card-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        Discord Gateway &amp; Voice State
+      </div>
+      <span class="card-sub">Monitors Discord gateway websocket connection, bot identity, and active DAVE E2EE voice channel.</span>
+
+      <div class="bot-profile-card">
+        <img id="botAvatarImg" class="bot-avatar" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='50' height='50' fill='%23666'><circle cx='25' cy='25' r='25'/></svg>" alt="Bot Avatar">
+        <div class="bot-meta">
+          <div class="bot-name-row">
+            <span id="botUsername" class="bot-username">Resonance Bot</span>
+            <span class="bot-tag-pill">BOT</span>
+            <span id="vcStatusPill" class="badge ok" style="padding: 2px 7px; font-size: 10px;">VC: Idle</span>
+          </div>
+          <span id="botVcDetails" class="bot-vc-text">Select a voice channel below or use <code>/join</code> in your Discord server.</span>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button id="btnResetListener" class="btn" title="Cycle voice receiver thread if audio halts">Cycle Listener</button>
+        </div>
+      </div>
+
+      <div class="bot-vc-bar">
+        <div class="bot-vc-picker">
+          <div class="bot-vc-picker-header">
+            <label for="selectVoiceChannel" class="bot-server-label">Voice Channel</label>
+            <span id="vcChannelCountHint" class="mono-hint">Waiting for server...</span>
+          </div>
+          <select id="selectVoiceChannel" disabled aria-label="Target Discord Voice Channel">
+            <option value="">Waiting for Discord server...</option>
+          </select>
+        </div>
+        <div class="bot-vc-actions">
+          <button id="btnJoinVoiceChannel" type="button" class="btn btn-primary" disabled>Join VC</button>
+          <button id="btnLeaveVoiceChannel" type="button" class="btn btn-danger" disabled>Leave VC</button>
+        </div>
+      </div>
+
+      <div class="bot-server-bar">
+        <div class="bot-server-info">
+          <div class="bot-server-header">
+            <span class="bot-server-label">Connected Discord Server</span>
+            <span id="guildStatusBadge" class="badge" style="padding: 2px 7px; font-size: 10px;">Checking...</span>
+            <span id="guildIdSourceMeta" class="mono-hint">Auto-detect</span>
+          </div>
+          <div id="guildListRow" class="guild-list-row">
+            <span class="bot-vc-text">Checking Discord server membership...</span>
+          </div>
+        </div>
+        <div class="bot-server-actions">
+          <button id="btnTestGateway" type="button" class="btn btn-sky" title="Run live REST, DNS, TLS, and WebSocket gateway diagnostics">Test Gateway</button>
+          <button id="btnReconnectGateway" type="button" class="btn" title="Restart Discord Gateway connection and retry full intents">Reconnect</button>
+          <a id="btnInviteBot" class="btn btn-discord btn-disabled" aria-disabled="true" target="_blank" rel="noopener noreferrer" title="Invite Resonance Bot to your Discord server">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+            <span id="btnInviteBotLabel">Invite to Server</span>
+          </a>
+        </div>
+      </div>
+
+      <div id="guildPermissionsBanner" class="diag-banner" style="display: none; margin-top: 12px;"></div>
+      <div id="gatewayDiagPanel" class="gateway-diag-panel" style="display: none; margin-top: 10px;"></div>
+
+      <div class="bot-invite-targeting">
+        <div class="field" style="margin-bottom: 0; grid-column: 1 / -1;">
+          <label for="inputDiscordToken">
+            <span>Discord Bot Token (Desktop / Binary Setup)</span>
+            <span id="discordTokenStatusHint" class="mono-hint">Checking...</span>
+          </label>
+          <div class="inline-input-row">
+            <input type="password" id="inputDiscordToken" autocomplete="off" placeholder="Paste Discord Bot Token (or set DISCORD_TOKEN in .env)">
+            <button id="btnSaveDiscordToken" type="button" class="btn btn-primary">Connect</button>
+            <button id="btnClearDiscordToken" type="button" class="btn" title="Clear saved UI token">Clear</button>
+          </div>
+        </div>
+
+        <div class="field" style="margin-bottom: 0;">
+          <label for="inputDiscordGuildId">
+            <span>Target Server ID (Optional)</span>
+            <span id="guildTargetHint" class="mono-hint">Auto-detect on join</span>
+          </label>
+          <div class="inline-input-row">
+            <input type="text" id="inputDiscordGuildId" inputmode="numeric" placeholder="Auto-detect on join (or paste Server ID)">
+            <button id="btnSaveDiscordGuildId" type="button" class="btn btn-primary">Apply</button>
+            <button id="btnAutoDiscordGuildId" type="button" class="btn" title="Clear manual Server ID override and auto-detect on join">Auto</button>
+          </div>
+        </div>
+
+        <div class="field" style="margin-bottom: 0;">
+          <label for="inputBotInviteUrl">
+            <span>Install Link / OAuth URL (Optional)</span>
+            <span id="inviteSourceHint" class="mono-hint">Perms: 372263936</span>
+          </label>
+          <div class="inline-input-row">
+            <input type="url" id="inputBotInviteUrl" placeholder="Auto-generated from bot token (or paste Install Link)">
+            <button id="btnSaveBotInviteUrl" type="button" class="btn btn-primary">Save</button>
+            <button id="btnClearBotInviteUrl" type="button" class="btn" title="Clear custom Install Link and use auto-generated OAuth URL">Auto</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 1B: Browser Audio Redirect to Discord VC -->
+    <div class="card" id="browserStreamCard">
+      <div class="role-sync-header">
+        <div>
+          <div class="card-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1"/></svg>
+            Browser Audio Redirect
+          </div>
+          <span class="card-sub" style="margin-bottom: 0;">
+            Pipe live audio from any browser tab or system output straight into the Discord voice channel via WebSocket, mixed alongside Soundboard SFX and Agent TTS.
+          </span>
+        </div>
+        <div class="role-sync-header-controls">
+          <span id="streamStatusBadge" class="badge">Idle</span>
+        </div>
+      </div>
+
+      <div id="streamReadinessBanner" class="diag-banner" style="margin-top: 14px;">
+        Ready when the bot is connected to a Discord voice channel. Click Start Streaming and check "Share tab audio" or "Share system audio" in your browser picker.
+      </div>
+
+      <div class="stream-controls-grid" style="margin-top: 14px;">
+        <div class="field" style="margin-bottom: 0;">
+          <label for="selectStreamSource">
+            <span>Audio Capture Source</span>
+            <span class="mono-hint">48 kHz Stereo PCM</span>
+          </label>
+          <select id="selectStreamSource">
+            <option value="virtual_cable">Virtual Audio Cable / Input Device</option>
+            <option value="display">Browser Tab / System Audio (Chromium)</option>
+          </select>
+        </div>
+
+        <div class="stream-action-buttons">
+          <button id="btnStreamToggle" type="button" class="btn btn-primary" style="white-space: nowrap;">Start Streaming</button>
+          <button id="btnStreamMute" type="button" class="btn" disabled style="white-space: nowrap;">Mute Stream</button>
+        </div>
+      </div>
+
+      <div id="streamDeviceRow" class="stream-device-row" style="margin-top: 12px; display: none;">
+        <div class="field" style="margin-bottom: 0;">
+          <label for="selectStreamDevice">
+            <span>Audio Input / Loopback Device</span>
+            <span id="streamDeviceHint" class="mono-hint">Checking input devices...</span>
+          </label>
+          <div class="inline-input-row">
+            <select id="selectStreamDevice">
+              <option value="default">System Default Audio Input</option>
+            </select>
+            <button id="btnRefreshStreamDevices" type="button" class="btn btn-sky" style="white-space: nowrap;" title="Request audio input permission (once) to reveal device names and refresh list">Refresh Devices</button>
+          </div>
+          <span id="streamDeviceTip" class="vol-sub" style="margin-top: 6px;">
+            macOS Firefox tip: install a loopback driver like <strong>BlackHole 2ch</strong> and route app/system sound via a macOS Multi-Output Device in Audio MIDI Setup.
+          </span>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top: 14px;">
+        <div class="vol-control-box">
+          <div class="vol-header">
+            <span class="vol-title">Stream Master Volume</span>
+            <span id="labelBrowserStreamVol" class="vol-val">100%</span>
+          </div>
+          <div class="vol-slider-row">
+            <input type="range" id="sliderBrowserStreamVol" class="vol-slider" min="0" max="1.5" step="0.05" value="1.0">
+          </div>
+          <span class="vol-sub">Independent output gain for streamed browser audio, mixed simultaneously with SFX and Agent TTS.</span>
+        </div>
+
+        <div class="vol-control-box">
+          <div class="vol-header">
+            <span class="vol-title">Input Signal &amp; Buffer Telemetry</span>
+            <span id="streamLevelDb" class="vol-val">-60 dB</span>
+          </div>
+          <div class="stream-meter-track" aria-label="Browser audio input level">
+            <div id="streamLevelFill" class="stream-meter-fill"></div>
+          </div>
+          <div class="stream-telemetry-row">
+            <span>Buffer: <strong id="streamBufferMs">0 ms</strong></span>
+            <span>·</span>
+            <span>Sent: <strong id="streamPacketsSent">0</strong></span>
+            <span>·</span>
+            <span>Dropped: <strong id="streamDroppedFrames">0</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 2: Voice Channel Role Auto-Sync -->
+    <div class="card" id="roleSyncCard">
+      <div class="role-sync-header">
+        <div>
+          <div class="card-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            Voice Channel Role Auto-Sync
+          </div>
+          <span class="card-sub" style="margin-bottom: 0;">
+            Automatically assigns and removes a participant role (e.g. <code>@Chatting</code>) when human members enter or leave the target voice channel (default <code>Chat</code>) — works even when the bot is not in VC.
+          </span>
+        </div>
+        <div class="role-sync-header-controls">
+          <span id="roleSyncStatusBadge" class="badge">Checking...</span>
+          <label class="toggle-pill" title="Enable or disable automatic VC participant role sync">
+            <input type="checkbox" id="chkRoleSyncEnabled" checked>
+            <span class="toggle-slider"></span>
+            <span id="roleSyncToggleText" class="toggle-text">Enabled</span>
+          </label>
+        </div>
+      </div>
+
+      <div id="roleSyncDiagBanner" class="diag-banner" style="margin-top: 14px;">
+        Checking Discord server permissions, channels, and role hierarchy...
+      </div>
+
+      <div id="roleSyncGuildField" class="field" style="display: none; margin-top: 12px;">
+        <label>
+          <span>Target Discord Server</span>
+          <span id="roleSyncGuildIdHint" class="mono-hint">Auto</span>
+        </label>
+        <select id="selectRoleSyncGuild"></select>
+      </div>
+
+      <div class="grid-2" style="margin-top: 14px;">
+        <div class="field" style="margin-bottom: 0;">
+          <label for="selectRoleSyncChannel">
+            <span>Target Voice Channel (Channel ID)</span>
+            <span id="roleSyncChannelIdHint" class="mono-hint">Default: Chat</span>
+          </label>
+          <select id="selectRoleSyncChannel">
+            <option value="">Auto-match by name ("Chat")</option>
+          </select>
+        </div>
+
+        <div class="field" style="margin-bottom: 0;">
+          <label for="selectRoleSyncRole">
+            <span>Participant Role (Role ID)</span>
+            <span id="roleSyncRoleIdHint" class="mono-hint">Default: @Chatting</span>
+          </label>
+          <select id="selectRoleSyncRole">
+            <option value="">Auto-match by name ("Chatting")</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="role-sync-footer">
+        <div class="role-sync-actions">
+          <button id="btnSaveRoleSync" type="button" class="btn btn-primary">Save &amp; Sync</button>
+          <button id="btnManualRoleSync" type="button" class="btn btn-sky">Sync Now</button>
+          <button id="btnResetRoleSync" type="button" class="btn">Reset Defaults</button>
+        </div>
+        <span id="roleSyncLastSummary" class="bot-vc-text" style="font-family: var(--font-mono); font-size: 11px;"></span>
+      </div>
+    </div>
+
+    <!-- Card 2B: Discord Channel Soundboard Panel -->
+    <div class="card" id="soundboardPanelCard">
+      <div class="role-sync-header">
+        <div>
+          <div class="card-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            Discord Channel Soundboard Panel
+          </div>
+          <span class="card-sub" style="margin-bottom: 0;">
+            Posts a paginated, category/tag-filterable native Discord button panel in a selected text channel — strictly gated to <code>@Chatting</code> members with zero internet exposure.
+          </span>
+        </div>
+        <div class="role-sync-header-controls">
+          <span id="sbPanelStatusBadge" class="badge">Checking...</span>
+          <label class="toggle-pill" title="Record every button trigger inside a single thread attached to the panel message">
+            <input type="checkbox" id="chkSbThreadLog" checked>
+            <span class="toggle-slider"></span>
+            <span id="sbThreadLogText" class="toggle-text">Audit Thread</span>
+          </label>
+        </div>
+      </div>
+
+      <div id="sbPanelDiagBanner" class="diag-banner" style="margin-top: 14px;">
+        Checking Discord text channels, cached soundboard profile, and permissions...
+      </div>
+
+      <div id="sbPanelMetaSummary" class="sb-meta-strip">
+        Waiting for Bot status...
+      </div>
+
+      <div class="sb-panel-controls">
+        <div class="field" style="margin-bottom: 0;">
+          <label for="selectSbPanelChannel">
+            <span>Target Discord Text Channel</span>
+            <span id="sbPanelChannelHint" class="mono-hint">Select channel</span>
+          </label>
+          <select id="selectSbPanelChannel">
+            <option value="">Waiting for Discord server...</option>
+          </select>
+        </div>
+        <div class="sb-panel-actions">
+          <button id="btnPostSbPanel" type="button" class="btn btn-primary">Post / Update Panel</button>
+          <button id="btnRefreshSbPanel" type="button" class="btn btn-sky">Refresh Panel</button>
+          <button id="btnRemoveSbPanel" type="button" class="btn btn-danger">Remove Panel</button>
+        </div>
+      </div>
+
+      <div class="sb-blocklist-section">
+        <div class="sb-blocklist-header">
+          <div>
+            <span class="bot-server-label">Soundboard Access Blocklist</span>
+            <span class="mono-hint" style="display: block; margin-top: 2px;">Blocked users are denied ephemerally on every panel click. Moderators can also run <code>/soundboard-block</code> or <code>/soundboard-unblock</code> in Discord.</span>
+          </div>
+          <span id="sbBlockedCountHint" class="mono-hint" style="font-variant-numeric: tabular-nums;">0 blocked</span>
+        </div>
+
+        <div class="sb-block-form">
+          <select id="selectSbBlockMember" aria-label="Pick server member to block">
+            <option value="">Select known member (or enter User ID)...</option>
+          </select>
+          <input type="text" id="inputSbBlockUserId" inputmode="numeric" placeholder="Discord User ID (if not listed)">
+          <input type="text" id="inputSbBlockReason" maxlength="200" placeholder="Optional reason (e.g. SFX spam)">
+          <button id="btnSbBlockUser" type="button" class="btn btn-danger">Block User</button>
+        </div>
+
+        <div id="sbBlockedUsersList" class="sb-blocked-list">
+          <span class="bot-vc-text">No members are currently blocked from using the Discord Soundboard.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 2C: Text Chat & @Mention Channels -->
+    <div class="card" id="textChatCard">
+      <div class="role-sync-header">
+        <div>
+          <div class="card-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+            Text Chat &amp; @Mention Channels
+          </div>
+          <span class="card-sub" style="margin-bottom: 0;">
+            Let server members talk to Resonance in selected channels by tagging <code>@Res</code>, replying to Resonance's messages, or starting with <code>hey res</code> / <code>hey rez</code> — with full access to web search, VC greetings, reminders, character switching, and live VC soundboard clips.
+          </span>
+        </div>
+        <div class="role-sync-header-controls">
+          <span id="textChatStatusBadge" class="badge">Checking...</span>
+          <label class="toggle-pill" title="Enable or disable @Res / 'hey res' text-channel replies">
+            <input type="checkbox" id="chkTextChatEnabled" checked>
+            <span class="toggle-slider"></span>
+            <span id="textChatToggleText" class="toggle-text">Enabled</span>
+          </label>
+        </div>
+      </div>
+
+      <div id="textChatDiagBanner" class="diag-banner" style="margin-top: 14px;">
+        Checking Discord text channels and Message Content Intent...
+      </div>
+
+      <div class="grid-2" style="margin-top: 14px;">
+        <div class="vol-control-box">
+          <label class="check-row" style="margin-top: 0;">
+            <input type="checkbox" id="chkTextChatReplyFollowup" checked>
+            <span>Respond when users directly reply to Resonance's messages</span>
+          </label>
+          <span class="vol-sub">Lets users continue a thread naturally without re-tagging <code>@Res</code> or repeating <code>hey res</code>.</span>
+        </div>
+
+        <div class="field" style="margin-bottom: 0;">
+          <label for="selectTextChatContextLimit">
+            <span>Channel Context Window</span>
+            <span class="mono-hint">Recent channel history</span>
+          </label>
+          <select id="selectTextChatContextLimit">
+            <option value="0">Disabled (0 messages)</option>
+            <option value="5">Last 5 messages</option>
+            <option value="10" selected>Last 10 messages</option>
+            <option value="15">Last 15 messages</option>
+            <option value="20">Last 20 messages</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="sb-blocklist-section">
+        <div class="sb-blocklist-header">
+          <div>
+            <span class="bot-server-label">Allowed Text Channels</span>
+            <span class="mono-hint" style="display: block; margin-top: 2px;">Moderators can also toggle channels directly inside Discord with <code>/chat-channel</code>.</span>
+          </div>
+          <span id="textChatAllowedCountHint" class="mono-hint" style="font-variant-numeric: tabular-nums;">0 channels</span>
+        </div>
+
+        <div class="sb-panel-controls" style="margin-top: 0;">
+          <select id="selectTextChatChannel" aria-label="Select Discord text channel to allow">
+            <option value="">Waiting for Discord server...</option>
+          </select>
+          <div class="sb-panel-actions">
+            <button id="btnAddTextChatChannel" type="button" class="btn btn-primary" disabled>Allow Channel</button>
+            <button id="btnClearTextChatChannels" type="button" class="btn btn-danger" disabled>Clear All</button>
+          </div>
+        </div>
+
+        <div id="textChatAllowedList" class="sb-blocked-list">
+          <span class="bot-vc-text">No channels are allowlisted yet. Add a channel above or use <code>/chat-channel</code> in Discord.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 3: VC Transcript Webhook -->
+    <div class="card">
+      <div class="card-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        VC Transcript Channel Webhook
+      </div>
+      <span class="card-sub">
+        Posts live speech transcripts from Discord voice channels under each speaker's username &amp; avatar.
+      </span>
+
+      <div class="field">
+        <label>
+          <span>Webhook URL</span>
+          <span id="transcriptWebhookStatus" style="color: var(--brand); font-family: var(--font-mono); font-size: 11px;">(Not Set)</span>
+        </label>
+        <div style="display: flex; gap: 8px;">
+          <input type="password" id="inputTranscriptWebhook" placeholder="https://discord.com/api/webhooks/...">
+          <button id="btnSaveTranscriptWebhook" class="btn btn-primary">Save</button>
+          <button id="btnClearTranscriptWebhook" class="btn">Clear</button>
+          <button id="btnTestTranscriptWebhook" class="btn" style="border-color: rgba(56, 189, 248, 0.4); color: var(--sky);">Send Test Ping</button>
+        </div>
+        <span class="card-sub" style="margin-top: 6px; margin-bottom: 0;">
+          Create a Webhook in Discord (Channel Settings &rarr; Integrations &rarr; Webhooks) and paste the URL here.
+        </span>
+      </div>
+    </div>
+
+    <!-- Card 3: Reminder Alerts Webhook -->
+    <div class="card">
+      <div class="card-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        Reminder Notification Webhook
+      </div>
+      <span class="card-sub">
+        When scheduled reminders are triggered by the AI Brain, rich embed notification cards are posted to this channel.
+      </span>
+
+      <div class="field">
+        <label>
+          <span>Webhook URL</span>
+          <span id="reminderWebhookStatus" style="color: var(--brand); font-family: var(--font-mono); font-size: 11px;">(Not Set)</span>
+        </label>
+        <div style="display: flex; gap: 8px;">
+          <input type="password" id="inputReminderWebhook" placeholder="https://discord.com/api/webhooks/...">
+          <button id="btnSaveReminderWebhook" class="btn btn-primary">Save</button>
+          <button id="btnClearReminderWebhook" class="btn">Clear</button>
+          <button id="btnTestReminderWebhook" class="btn" style="border-color: rgba(34, 197, 94, 0.4); color: var(--brand);">Send Test Card</button>
+        </div>
+      </div>
+
+      <label class="check-row">
+        <input type="checkbox" id="chkReminderMentionUser" checked>
+        <span>Ping the recipient (<code>&lt;@user_id&gt;</code>) in Discord when the reminder fires</span>
+      </label>
+
+      <label class="check-row" style="margin-top: 8px;">
+        <input type="checkbox" id="chkReminderConfirmEphemeral">
+        <span>Keep message-reminder scheduling confirmations ephemeral (<code>bEphemeral</code> — private to invoker instead of replying publicly in channel)</span>
+      </label>
+    </div>
+
+    <!-- Card 4: Edge Audio Calibration & Default Volume -->
+    <div class="card">
+      <div class="card-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        Discord Voice Output &amp; Volume Calibration
+      </div>
+      <span class="card-sub">Calibrate edge audio levels into the Discord voice channel. Applied as master defaults for Agent autonomous SFX and TTS speech.</span>
+
+      <div class="grid-2">
+        <div class="vol-control-box">
+          <div class="vol-header">
+            <span class="vol-title">Default SFX Master Volume</span>
+            <span id="labelSfxVol" class="vol-val">100%</span>
+          </div>
+          <div class="vol-slider-row">
+            <input type="range" id="sliderSfxVol" class="vol-slider" min="0" max="1.5" step="0.05" value="1.0">
+          </div>
+          <span class="vol-sub">Base level for all soundboard triggers. When the Agent plays sound effects, it automatically respects this edge volume.</span>
+        </div>
+
+        <div class="vol-control-box">
+          <div class="vol-header">
+            <span class="vol-title">Discord TTS Master Gain</span>
+            <span id="labelTtsVol" class="vol-val">100%</span>
+          </div>
+          <div class="vol-slider-row">
+            <input type="range" id="sliderTtsVol" class="vol-slider" min="0" max="1.5" step="0.05" value="1.0">
+          </div>
+          <span class="vol-sub">Overall voice gain for incoming Agent speech. Scales persona TTS volume before streaming to the Discord VC.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 5: Audio Cache & Mixer Telemetry -->
+    <div class="card">
+      <div class="card-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        PCM Mixer &amp; Audio Cache
+      </div>
+      <span class="card-sub">Real-time 48kHz 16-bit PCM streaming mixer state and cached soundboard binaries.</span>
+
+      <div class="grid-3">
+        <div class="stat-box">
+          <span class="stat-label">Active Audio Tracks</span>
+          <span id="statActiveTracks" class="stat-value">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Cached Audio Files</span>
+          <span id="statCachedSounds" class="stat-value">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Manifest Catalog Entries</span>
+          <span id="statCatalogCount" class="stat-value">0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 6: Bot Gateway Logs -->
+    <div class="card">
+      <div class="log-card-header">
+        <div>
+          <div class="card-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            Bot Gateway Logs
+          </div>
+          <span class="card-sub" style="margin-bottom: 0;">Discord gateway, voice channel, PCM playback, cache, and webhook events. Loads latest snapshot on open; toggle Live to stream in real time.</span>
+        </div>
+        <span id="botLogStreamStatus" class="badge">LIVE: OFF</span>
+      </div>
+
+      <div class="log-toolbar">
+        <div class="log-filter-group">
+          <button type="button" class="btn btn-sm active-filter" data-bot-cat="ALL">ALL</button>
+          <button type="button" class="btn btn-sm" data-bot-cat="DISCORD">DISCORD</button>
+          <button type="button" class="btn btn-sm" data-bot-cat="VC">VC</button>
+          <button type="button" class="btn btn-sm" data-bot-cat="VOICE">VOICE</button>
+          <button type="button" class="btn btn-sm" data-bot-cat="CHAT">CHAT</button>
+          <button type="button" class="btn btn-sm" data-bot-cat="SFX">SFX</button>
+          <button type="button" class="btn btn-sm" data-bot-cat="TTS">TTS</button>
+          <button type="button" class="btn btn-sm" data-bot-cat="STREAM">STREAM</button>
+          <button type="button" class="btn btn-sm" data-bot-cat="CACHE">CACHE</button>
+          <button type="button" class="btn btn-sm" data-bot-cat="WEBHOOK">WEBHOOK</button>
+          <button type="button" class="btn btn-sm" data-bot-cat="SYSTEM">SYSTEM</button>
+          <button type="button" class="btn btn-sm" data-bot-cat="ERROR">ERRORS</button>
+        </div>
+
+        <div class="log-action-group">
+          <input id="botLogSearch" type="text" placeholder="Filter log text..." class="log-search-input">
+          <label class="check-row" style="margin-top: 0;"><input id="botLogAutoScroll" type="checkbox" checked> Auto-scroll</label>
+          <button id="btnBotLiveLogs" type="button" class="btn btn-sm btn-live-toggle" aria-pressed="false" title="Toggle real-time log streaming">
+            <span class="live-dot"></span>
+            <span class="live-label">Live: OFF</span>
+          </button>
+          <button id="btnBotRefreshLogs" type="button" class="btn btn-sm" title="Fetch latest log snapshot">Refresh</button>
+          <button id="btnBotCopyLogs" type="button" class="btn btn-sm">Copy</button>
+          <button id="btnBotClearLogs" type="button" class="btn btn-sm btn-danger">Clear</button>
+        </div>
+      </div>
+
+      <div id="botLogFeed" class="terminal-feed"></div>
+    </div>
+  </div>
+
+  <div id="botTransferModal" class="modal-container" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="botTransferTitle">
+    <div id="botTransferBackdrop" class="modal-backdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="botTransferTitle">Export / Import</h2>
+        <button id="botTransferClose" type="button" class="btn-icon-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="botTransferDesc" class="transfer-desc"></p>
+        <label id="botTransferCheckRow" class="transfer-check-row" style="display: none;">
+          <input id="botTransferCheckInput" type="checkbox">
+          <div class="transfer-check-text">
+            <strong id="botTransferCheckTitle"></strong>
+            <small id="botTransferCheckSub"></small>
+          </div>
+        </label>
+        <div id="botTransferSummary" class="transfer-summary-box"></div>
+        <div id="botTransferWarnings" class="transfer-warnings-box" style="display: none;"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="botTransferCancel" type="button" class="btn">Cancel</button>
+        <button id="botTransferConfirm" type="button" class="btn btn-primary">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="js/browser-audio.js?v=2"></script>
+  <script type="module" src="js/app.js?v=8"></script>
+</body>
+</html>

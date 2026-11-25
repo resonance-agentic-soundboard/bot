@@ -1,0 +1,14 @@
+# Standalone compose file for developing the Bot module in isolation.
+# For the full Resonance stack, use the root docker-compose.yml instead.
+services:
+  resonance-bot:
+    build: .
+    container_name: resonance_discord_bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "${BOT_PORT:-8443}:8443"
+    volumes:
+      # Persists cached audio binaries & manifest.json across container rebuilds
+      - ./data:/app/data
