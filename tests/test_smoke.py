@@ -481,15 +481,63 @@ class TestVoiceControlHelpers(unittest.IsolatedAsyncioTestCase):
                 self.connect = connect
                 self.speak = speak
 
-        class FakeVoiceChannel(fake_discord.VoiceChannel):
+        class _FakeChannelMixin:
             def __init__(self, cid: int, name: str, guild, position: int = 0, perms=None) -> None:
-                self.id = cid
-                self.name = name
-                self.guild = guild
-                self.position = position
-                self.category = None
-                self.members = []
+                self._id = cid
+                self._name = name
+                self._guild = guild
+                self._position = position
+                self._category = None
+                self._members = []
                 self._perms = perms or FakePerms()
+
+            @property
+            def id(self) -> int:
+                return self._id
+
+            @id.setter
+            def id(self, value: int) -> None:
+                self._id = value
+
+            @property
+            def name(self) -> str:
+                return self._name
+
+            @name.setter
+            def name(self, value: str) -> None:
+                self._name = value
+
+            @property
+            def guild(self):
+                return self._guild
+
+            @guild.setter
+            def guild(self, value) -> None:
+                self._guild = value
+
+            @property
+            def position(self) -> int:
+                return self._position
+
+            @position.setter
+            def position(self, value: int) -> None:
+                self._position = value
+
+            @property
+            def category(self):
+                return self._category
+
+            @category.setter
+            def category(self, value) -> None:
+                self._category = value
+
+            @property
+            def members(self):
+                return self._members
+
+            @members.setter
+            def members(self, value) -> None:
+                self._members = value
 
             def permissions_for(self, _member):
                 return self._perms
@@ -499,23 +547,11 @@ class TestVoiceControlHelpers(unittest.IsolatedAsyncioTestCase):
                 self.guild.voice_client = vc
                 return vc
 
-        class FakeStageChannel(fake_discord.StageChannel):
-            def __init__(self, cid: int, name: str, guild, position: int = 1, perms=None) -> None:
-                self.id = cid
-                self.name = name
-                self.guild = guild
-                self.position = position
-                self.category = None
-                self.members = []
-                self._perms = perms or FakePerms()
+        class FakeVoiceChannel(_FakeChannelMixin, fake_discord.VoiceChannel):
+            pass
 
-            def permissions_for(self, _member):
-                return self._perms
-
-            async def connect(self, **_kwargs):
-                vc = FakeVoiceClient(self)
-                self.guild.voice_client = vc
-                return vc
+        class FakeStageChannel(_FakeChannelMixin, fake_discord.StageChannel):
+            pass
 
         class FakeGuild:
             def __init__(self, gid: int, name: str) -> None:
@@ -1955,8 +1991,18 @@ class TestDiscordTextChat(unittest.IsolatedAsyncioTestCase):
             pass
 
         class _FakeAllowedMentions:
-            def __init__(self, **kwargs) -> None:
-                self.kwargs = kwargs
+            def __init__(
+                self,
+                *,
+                everyone: bool = True,
+                users: bool = True,
+                roles: bool = True,
+                replied_user: bool = True,
+            ) -> None:
+                self.everyone = everyone
+                self.users = users
+                self.roles = roles
+                self.replied_user = replied_user
 
         class _FakeMessageReference:
             def __init__(self, **kwargs) -> None:
@@ -2308,10 +2354,10 @@ class TestDiscordTextChat(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(replies), 1)
             self.assertEqual(replies[0][0], "Queued your greeting for Casey!")
             self.assertFalse(replies[0][1])  # mention_author=False
-            self.assertFalse(replies[0][2].kwargs["everyone"])
-            self.assertFalse(replies[0][2].kwargs["roles"])
-            self.assertFalse(replies[0][2].kwargs["users"])
-            self.assertTrue(replies[0][2].kwargs["replied_user"])
+            self.assertFalse(replies[0][2].everyone)
+            self.assertFalse(replies[0][2].roles)
+            self.assertFalse(replies[0][2].users)
+            self.assertTrue(replies[0][2].replied_user)
 
             # Dedup skips duplicate message ID
             dup = await mgr.handle_message(
