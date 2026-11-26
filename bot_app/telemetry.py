@@ -6,7 +6,6 @@ import time
 from collections import deque
 from typing import Any, Deque, Dict, List, Optional, Set
 
-from .extensions import bot_extensions
 from .settings import DISCORD_TOKEN, bot_config, logger, runtime_state
 
 _vc_warn_throttle_lock = threading.Lock()
@@ -60,42 +59,25 @@ class BotTelemetryStore:
         lvl = level.upper()
         cat = category.upper()
         safe_message = sanitize_log_text(message)
-        raw_ev: Dict[str, Any] = {
-            "id": 0,
-            "ts": time.time(),
-            "level": lvl,
-            "category": cat,
-            "message": safe_message,
-            "meta": meta,
-        }
-        filtered = bot_extensions.filter_telemetry_event(raw_ev)
-        if filtered is None:
-            return raw_ev
-
-        final_lvl = str(filtered.get("level") or lvl).upper()
-        final_cat = str(filtered.get("category") or cat).upper()
-        final_msg = sanitize_log_text(str(filtered.get("message") or safe_message))
-        final_meta = filtered.get("meta")
-
         with self._lock:
             self._counter += 1
             ev: Dict[str, Any] = {
                 "id": self._counter,
-                "ts": float(filtered.get("ts") or raw_ev["ts"]),
-                "level": final_lvl,
-                "category": final_cat,
-                "message": final_msg,
-                "meta": final_meta,
+                "ts": time.time(),
+                "level": lvl,
+                "category": cat,
+                "message": safe_message,
+                "meta": meta,
             }
             self._events.append(ev)
             subs = list(self._subscribers)
 
-        if final_lvl == "ERROR":
-            logger.error("[%s] %s", final_cat, final_msg)
-        elif final_lvl == "WARN":
-            logger.warning("[%s] %s", final_cat, final_msg)
-        elif final_lvl == "INFO":
-            logger.info("[%s] %s", final_cat, final_msg)
+        if lvl == "ERROR":
+            logger.error("[%s] %s", cat, safe_message)
+        elif lvl == "WARN":
+            logger.warning("[%s] %s", cat, safe_message)
+        elif lvl == "INFO":
+            logger.info("[%s] %s", cat, safe_message)
 
         if self._loop and subs:
             for q in subs:

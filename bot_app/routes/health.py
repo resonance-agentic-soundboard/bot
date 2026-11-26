@@ -9,7 +9,6 @@ from fastapi.responses import StreamingResponse
 from ..audio import audio_hub, mixer, store
 from ..dave_patch import detach_raw_udp_probe, get_vc_diag_snapshot
 from ..discord_client import bot, resolve_bot_invite_url, serialize_guilds
-from ..extensions import bot_extensions, is_hosted_mode
 from ..gateway_diag import run_gateway_diagnostics
 from ..identity import bot_identity
 from ..settings import (
@@ -58,8 +57,6 @@ async def health_check():
     return {
         "status": "ok",
         "botReady": bot.is_ready(),
-        "hostedMode": is_hosted_mode(),
-        "extensionLoaded": bot_extensions.is_loaded(),
         "discordTokenConfigured": bool(token_val),
         "discordTokenSource": token_source,
         "botUser": str(bot.user) if bot.user else None,

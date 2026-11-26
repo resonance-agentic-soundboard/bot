@@ -8,7 +8,6 @@ from discord.ext import voice_recv
 
 from .audio import audio_hub
 from .dave_patch import apply_dave_voice_recv_patch, log_voice_patch_status
-from .extensions import bot_extensions
 from .identity import bot_identity
 from .role_sync import role_sync_manager
 from .settings import (
@@ -281,7 +280,6 @@ class ResonanceBot(discord.Client):
         if not explicit_gid or explicit_gid == str(guild.id):
             await self.sync_commands_to_guild(str(guild.id), reason="guild_join")
         asyncio.create_task(role_sync_manager.reconcile_guild(guild, reason="guild_join"))
-        await bot_extensions.dispatch_discord_event("guild_join", guild)
 
     async def on_guild_remove(self, guild: discord.Guild) -> None:
         logger.info("Removed from Discord server '%s' (ID: %s)", guild.name, guild.id)
@@ -291,16 +289,6 @@ class ResonanceBot(discord.Client):
         if self._startup_synced_guild_id == str(guild.id):
             self._startup_synced_guild_id = None
         self.refresh_auto_detected_guild()
-        await bot_extensions.dispatch_discord_event("guild_remove", guild)
-
-    async def on_entitlement_create(self, entitlement: Any) -> None:
-        await bot_extensions.dispatch_discord_event("entitlement_create", entitlement)
-
-    async def on_entitlement_update(self, entitlement: Any) -> None:
-        await bot_extensions.dispatch_discord_event("entitlement_update", entitlement)
-
-    async def on_entitlement_delete(self, entitlement: Any) -> None:
-        await bot_extensions.dispatch_discord_event("entitlement_delete", entitlement)
 
     async def on_voice_state_update(
         self,
@@ -318,15 +306,6 @@ class ResonanceBot(discord.Client):
             if before.channel and not after.channel:
                 bot_telemetry.emit("VC", f"Disconnected from #{before.channel.name}", "WARN")
                 asyncio.create_task(soundboard_panel_manager.refresh_live_panel(reason="vc_disconnect"))
-                asyncio.create_task(
-                    bot_extensions.dispatch_discord_event(
-                        "bot_vc_disconnect",
-                        {
-                            "guildId": str(member.guild.id) if member.guild else "",
-                            "channelId": str(before.channel.id),
-                        },
-                    )
-                )
             elif not before.channel and after.channel:
                 asyncio.create_task(soundboard_panel_manager.refresh_live_panel(reason="vc_connect"))
             elif before.channel and after.channel and before.channel.id != after.channel.id:

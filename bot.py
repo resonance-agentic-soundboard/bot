@@ -10,15 +10,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-import bot_app.audio as _bot_audio
 from bot_app.audio import mixer, store
 from bot_app.commands import register_commands
 from bot_app.dave_patch import detach_raw_udp_probe
 from bot_app.discord_client import bot
-from bot_app.extensions import bot_extensions
 from bot_app.routes import ALL_ROUTERS
-from bot_app.settings import BOT_PORT, DATA_DIR, bot_config, get_discord_token, logger, runtime_state
-from bot_app.sound_store import SoundStore
+from bot_app.settings import BOT_PORT, get_discord_token, logger, runtime_state
 from bot_app.telemetry import bot_telemetry
 from bot_app.vc_listener import reattach_listening_if_lost, send_udp_pinhole_once
 
@@ -381,22 +378,6 @@ def create_app() -> FastAPI:
     )
     for router in ALL_ROUTERS:
         application.include_router(router)
-
-    bot_extensions.bind_fastapi_app(
-        application,
-        {
-            "bot": bot,
-            "store_cls": SoundStore,
-            "mixer_cls": getattr(_bot_audio, "SoundboardMixer", type(mixer)),
-            "store": store,
-            "mixer": mixer,
-            "audio_hub": getattr(_bot_audio, "audio_hub", None),
-            "bot_telemetry": bot_telemetry,
-            "bot_config": bot_config,
-            "runtime_state": runtime_state,
-            "data_dir": DATA_DIR,
-        },
-    )
 
     web_dir = Path(__file__).parent / "web"
     if web_dir.exists():
